@@ -1,0 +1,18 @@
+{
+  "$schema": "./schema/paths.schema.json",
+  "runtime_root": "var",
+  "data": "var/data",
+  "logs": "var/logs",
+  "cache": "var/cache",
+  "tmp": "var/tmp",
+  "state": "var/state",
+  "locks": "var/locks",
+  "staging": "var/staging",
+  "exports": "var/exports",
+  "db_file": "var/data/trade.db",
+  "operation_log": "var/logs/operations.jsonl",
+  "pid_file": "var/state/service.pid",
+  "migrations": "migrations",
+  "fixtures": "tests/fixtures",
+  "manual_tests": "tests/manual"
+}

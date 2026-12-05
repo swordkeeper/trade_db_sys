@@ -1,0 +1,29 @@
+{
+  "level": "INFO",
+  "console": {
+    "enabled": true,
+    "format": "text",
+    "color": true
+  },
+  "file": {
+    "enabled": true,
+    "format": "json",
+    "filename": "app.log",
+    "max_bytes": 10485760,
+    "backup_count": 5,
+    "encoding": "utf-8"
+  },
+  "operation_log": {
+    "enabled": true,
+    "max_bytes": 20971520,
+    "backup_count": 10
+  },
+  "audit": {
+    "enabled": true,
+    "include_stacktrace": false
+  },
+  "third_party": {
+    "urllib3": "WARNING",
+    "asyncio": "WARNING"
+  }
+}

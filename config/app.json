@@ -1,0 +1,38 @@
+{
+  "symbols": ["BTCUSDT"],
+  "timezone": "Asia/Shanghai",
+  "jobs": {
+    "ingest": {
+      "enabled": true,
+      "interval_seconds": 60,
+      "symbols": [],
+      "max_concurrent_symbols": 4,
+      "jitter_seconds": 0
+    },
+    "maintain": {
+      "enabled": true,
+      "schedule": "0 3 * * *",
+      "run_on_start": false
+    },
+    "healthcheck": {
+      "enabled": true,
+      "interval_seconds": 300
+    }
+  },
+  "retention": {
+    "days": 90,
+    "min_rows_to_keep": 0,
+    "vacuum_after_maintain": true
+  },
+  "ingest": {
+    "reject_invalid": true,
+    "batch_size": 500,
+    "max_records_per_run": 10000
+  },
+  "runtime": {
+    "dry_run": false,
+    "fail_fast": false,
+    "graceful_shutdown_seconds": 15,
+    "log_job_summary": true
+  }
+}

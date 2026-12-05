@@ -1,0 +1,41 @@
+{
+  "active_source": "mock",
+  "sources": {
+    "mock": {
+      "kind": "mock",
+      "tick_interval_ms": 1000,
+      "price_jitter": 0.002,
+      "base_price": 100
+    },
+    "http": {
+      "kind": "http",
+      "base_url": "",
+      "api_key_env": "TDB_SOURCE_API_KEY",
+      "auth_header": "Authorization",
+      "auth_prefix": "Bearer ",
+      "quote_path": "/v1/quote",
+      "health_path": "/v1/health"
+    }
+  },
+  "http": {
+    "timeout_seconds": 10,
+    "connect_timeout_seconds": 5,
+    "max_retries": 3,
+    "backoff_initial_ms": 500,
+    "backoff_max_ms": 8000,
+    "backoff_factor": 2.0,
+    "jitter_ratio": 0.2,
+    "rate_limit_per_second": 5,
+    "user_agent": "trade_db_sys/0.1 (local backend)",
+    "proxy": {
+      "enabled": false,
+      "url_env": "TDB_HTTP_PROXY",
+      "no_proxy": ["localhost", "127.0.0.1"]
+    }
+  },
+  "circuit_breaker": {
+    "enabled": true,
+    "failure_threshold": 5,
+    "reset_timeout_seconds": 60
+  }
+}

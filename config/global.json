@@ -1,0 +1,14 @@
+{
+  "project": {
+    "name": "trade_db_sys",
+    "display_name": "交易数据维护后台",
+    "description": "负责数据获取、处理、整理与临时落盘；实体数据存放在外部存储。",
+    "root": "C:/projects/trade_db_sys"
+  },
+  "environment": "dev",
+  "notes": [
+    "本文件是全项目唯一允许出现绝对路径的地方。",
+    "项目通过 Git 迁到其他机器或目录后，只需改 project.root 这一个值。",
+    "其余配置文件（paths.json 等）里的路径一律是相对 project.root 的相对路径。"
+  ]
+}

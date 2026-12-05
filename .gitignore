@@ -1,0 +1,46 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---- 运行时目录（只保留占位文件）----
+var/*
+!var/.gitkeep
+
+# ---- 数据与日志（任何位置都不入库）----
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+*.jsonl
+
+# ---- 本地配置与密钥 ----
+.env
+.env.*
+!.env.example
+*.local.json
+config/profiles/*.local.json
+
+# ---- 编辑器 / 系统 ----
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 临时产物 ----
+*.tmp
+*.bak

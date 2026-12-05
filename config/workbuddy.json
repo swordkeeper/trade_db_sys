@@ -1,0 +1,47 @@
+{
+  "project_id": "trade_db_sys",
+  "agent": {
+    "role": "后台数据维护系统的开发协作方",
+    "scope": "只做数据获取、处理、整理与临时落盘；不加 Web 前端。",
+    "language": "zh-CN"
+  },
+  "context_entry": [
+    "docs/README.md",
+    "docs/06-协作/WorkBuddy协作说明.md",
+    "docs/05-进度/工程进度.md",
+    "docs/02-架构/架构说明.md"
+  ],
+  "task_rules": {
+    "read_before_edit": [
+      "docs/02-架构/架构说明.md",
+      "docs/03-开发/开发说明.md"
+    ],
+    "must_update": ["docs/05-进度/工程进度.md"],
+    "forbid_web_frontend": true,
+    "forbid_absolute_paths_in_code": true
+  },
+  "commands": {
+    "allow": [
+      "python -m trade_db_sys",
+      "git status",
+      "git diff",
+      "git log"
+    ],
+    "deny": [
+      "git push --force",
+      "git reset --hard"
+    ]
+  },
+  "handoff": {
+    "output_dir_key": "exports"
+  },
+  "docs": {
+    "requirements": "docs/01-需求/需求说明.md",
+    "architecture": "docs/02-架构/架构说明.md",
+    "development": "docs/03-开发/开发说明.md",
+    "operations": "docs/04-运维/运维说明.md",
+    "progress": "docs/05-进度/工程进度.md",
+    "collaboration": "docs/06-协作/WorkBuddy协作说明.md",
+    "usage": "docs/07-使用/使用说明.md"
+  }
+}

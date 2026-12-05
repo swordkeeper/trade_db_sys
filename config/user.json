@@ -1,0 +1,27 @@
+{
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai",
+  "display": {
+    "date_format": "%Y-%m-%d %H:%M:%S",
+    "decimal_places": 2,
+    "color": "auto",
+    "table_max_rows": 50,
+    "show_raw_json": false
+  },
+  "defaults": {
+    "symbols": [],
+    "status_limit": 50,
+    "operations_limit": 50,
+    "run_once_all_symbols": true
+  },
+  "safety": {
+    "confirm_destructive": true,
+    "allow_force_flags": false,
+    "dry_run_by_default": false,
+    "require_backup_before_migrate": true
+  },
+  "editor": {
+    "command": "code",
+    "open_docs_with": "default"
+  }
+}

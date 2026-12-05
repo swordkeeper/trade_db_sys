@@ -1,0 +1,41 @@
+{
+  "role": "staging",
+  "primary": {
+    "kind": "sqlite",
+    "path_key": "db_file",
+    "journal_mode": "WAL",
+    "busy_timeout_ms": 5000,
+    "foreign_keys": true,
+    "synchronous": "NORMAL"
+  },
+  "external": {
+    "enabled": false,
+    "kind": "postgres",
+    "host": "",
+    "port": 5432,
+    "database": "",
+    "schema": "market",
+    "user_env": "TDB_DB_USER",
+    "password_env": "TDB_DB_PASSWORD",
+    "ssl": false,
+    "connect_timeout_seconds": 10,
+    "pool_size": 5,
+    "table_prefix": ""
+  },
+  "write": {
+    "mode": "upsert",
+    "batch_size": 500,
+    "max_retry": 2,
+    "flush_on_shutdown": true
+  },
+  "temp": {
+    "retention_hours": 72,
+    "purge_on_start": false
+  },
+  "export": {
+    "enabled": false,
+    "format": "parquet",
+    "dir_key": "exports",
+    "compression": "snappy"
+  }
+}
