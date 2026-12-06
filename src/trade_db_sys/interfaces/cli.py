@@ -13,9 +13,13 @@ from typing import Any, Sequence
 from .. import __version__
 from ..application.dto import IngestCommand
 from ..bootstrap import Container, build_container
+from ..infrastructure.config import CONFIG_FILES, find_project_root
 from ..infrastructure.logging import read_operations
+from .store_cli import bind_container, build_store_parser
 
-_BASE_DIR = Path(__file__).resolve().parents[3]
+
+def _base_dir() -> Path:
+    return find_project_root(Path(__file__).resolve())
 
 
 def _print_json(data: Any) -> None:
@@ -24,7 +28,7 @@ def _print_json(data: Any) -> None:
 
 def _container(args: argparse.Namespace) -> Container:
     config_path = Path(args.config).expanduser() if args.config else None
-    return build_container(_BASE_DIR, config_path)
+    return build_container(_base_dir(), config_path)
 
 
 def cmd_init_db(args: argparse.Namespace) -> None:
@@ -36,7 +40,7 @@ def cmd_run_once(args: argparse.Namespace) -> None:
     container = _container(args)
     symbols = [args.symbol] if args.symbol else container.settings.symbols
     if not symbols:
-        raise SystemExit("未配置任何 symbol，请在 config/settings.json 中补充或使用 --symbol")
+        raise SystemExit("未配置任何 symbol，请在 config/app.json 的 symbols 中补充或使用 --symbol")
     results = [
         asdict(container.ingest.execute(IngestCommand(symbol=symbol)))
         for symbol in symbols
@@ -48,7 +52,7 @@ def cmd_serve(args: argparse.Namespace) -> None:
     container = _container(args)
     symbols = [args.symbol] if args.symbol else container.settings.symbols
     if not symbols:
-        raise SystemExit("未配置任何 symbol，请在 config/settings.json 中补充或使用 --symbol")
+        raise SystemExit("未配置任何 symbol，请在 config/app.json 的 symbols 中补充或使用 --symbol")
 
     def run_batch() -> None:
         for symbol in symbols:
@@ -90,11 +94,57 @@ def cmd_operations(args: argparse.Namespace) -> None:
     _print_json(read_operations(container.settings.operation_log_path, args.limit))
 
 
+def cmd_doctor(args: argparse.Namespace) -> None:
+    """配置、目录、数据库、数据源逐项检查，任一失败退出码非 0。"""
+    root = _container(args)
+    settings = root.settings
+    checks: list[dict[str, Any]] = []
+
+    def add(name: str, ok: bool, detail: str) -> None:
+        checks.append({"check": name, "ok": ok, "detail": detail})
+
+    config_dir = settings.project_root / "config"
+    missing = [
+        f"{name}.json"
+        for name in CONFIG_FILES
+        if not (config_dir / f"{name}.json").is_file()
+    ]
+    add("配置", not missing, "缺失: " + ", ".join(missing) if missing else str(config_dir))
+    add("项目根", settings.project_root.is_dir(), str(settings.project_root))
+    add("数据保存目录", settings.data_root.is_dir(), str(settings.data_root))
+    for name, path in (
+        ("数据库目录", settings.db_path.parent),
+        ("日志目录", settings.log_dir),
+        ("操作日志目录", settings.operation_log_path.parent),
+    ):
+        add(name, path.is_dir(), str(path))
+
+    try:
+        with root.database.transaction() as connection:
+            tables = {
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+        ok = {"market_ticks", "job_runs"}.issubset(tables)
+        add("数据库表", ok, "market_ticks / job_runs" if ok else "缺少核心表")
+    except Exception as exc:  # noqa: BLE001 - 自检需要报告所有项
+        add("数据库表", False, str(exc))
+
+    add("数据源", bool(root.source.name), root.source.name)
+    add("操作日志", settings.operation_log_enabled, str(settings.operation_log_path))
+
+    _print_json(checks)
+    if any(not item["ok"] for item in checks):
+        raise SystemExit(1)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="trade_db_sys", description="数据采集、处理与持久化后台服务"
     )
-    parser.add_argument("--config", help="指定配置文件路径（JSON）")
+    parser.add_argument("--config", help="指定配置目录，或其中任意一个 JSON 文件")
     parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -121,6 +171,12 @@ def build_parser() -> argparse.ArgumentParser:
     operations.add_argument("--limit", type=int, default=50, help="返回最近 N 条")
     operations.set_defaults(func=cmd_operations)
 
+    subparsers.add_parser("doctor", help="检查配置、目录、数据库、数据源").set_defaults(
+        func=cmd_doctor
+    )
+
+    build_store_parser(subparsers)
+
     return parser
 
 
@@ -128,6 +184,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if getattr(args, "command", None) == "store":
+            bind_container(args, _container(args))
         args.func(args)
     except Exception as exc:  # noqa: BLE001 - CLI 层统一输出错误
         print(f"ERROR: {exc}", file=sys.stderr)

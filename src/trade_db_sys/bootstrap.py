@@ -19,6 +19,7 @@ from .infrastructure.db.repositories import (
 from .infrastructure.logging import JsonlOperationLog, configure_logging
 from .infrastructure.scheduler import IntervalScheduler
 from .infrastructure.sources.factory import build_source
+from .infrastructure.storage import StorageEngine
 
 
 @dataclass
@@ -32,6 +33,7 @@ class Container:
     status: GetStatusUseCase
     maintain: MaintainDataUseCase
     scheduler: IntervalScheduler
+    store: StorageEngine
 
 
 def build_container(base_dir: Path, config_path: Path | None = None) -> Container:
@@ -43,11 +45,18 @@ def build_container(base_dir: Path, config_path: Path | None = None) -> Containe
     database = Database(settings.db_path)
     database.initialize()
 
-    operation_log = JsonlOperationLog(settings.operation_log_path)
+    operation_log = JsonlOperationLog(
+        settings.operation_log_path,
+        max_bytes=settings.operation_log_max_bytes,
+        backup_count=settings.operation_log_backup_count,
+        enabled=settings.operation_log_enabled,
+    )
     source = build_source(settings, clock)
     ticks = SqliteMarketTickRepository(database)
     jobs = SqliteJobRunRepository(database)
     policy = RetentionPolicy(settings.retention_days)
+    store = StorageEngine(settings.data_root)
+    store.initialize()
 
     return Container(
         settings=settings,
@@ -59,4 +68,5 @@ def build_container(base_dir: Path, config_path: Path | None = None) -> Containe
         status=GetStatusUseCase(ticks, jobs, clock),
         maintain=MaintainDataUseCase(policy, ticks, jobs, operation_log, clock),
         scheduler=IntervalScheduler(settings.poll_interval_seconds, logger),
+        store=store,
     )

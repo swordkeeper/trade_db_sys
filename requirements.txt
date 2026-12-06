@@ -1,0 +1,5 @@
+# 运行时核心：只用 Python 标准库（SQLite / JSON / logging）。
+# 以下依赖仅供长期存储层的 Parquet 归档与查询使用；
+# 不跑 store 相关命令时可不装。
+pyarrow>=14.0
+duckdb>=0.10
