@@ -1,8 +1,11 @@
-"""长期存储层：SQLite 目录/热库 + Parquet 列式归档。
+"""长期存储层：分级 K 线子库 + 全局 ticks 库 + Parquet 列式归档。
 
-- catalog.db：标的、分区索引、水位、审计（小数据）
-- hot/hot.db：近期高频写入，WAL 模式，幂等
-- archive/：按 标的/周期/日期 分区的 Parquet 文件（大批量冷数据）
+- catalog.db：标的、分区索引、水位、审计、日期→股票反查表（小数据）
+- bars/<interval>/hot.db：5 个 K 线级别子库各自的热库（symbol+ts_us 主键）
+- bars/<interval>/archive/：该级别归档（Parquet，symbol=/bucket= 分区）
+- hot/hot.db + archive/ticks/：分时/逐笔（不属于 K 线级别体系）
+
+成交量单位手，成交额单位万元；K 线子库内以「股票代码+日期/时间」唯一定位一根。
 """
 
 from .engine import StorageEngine

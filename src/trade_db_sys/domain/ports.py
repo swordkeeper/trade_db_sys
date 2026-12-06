@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Iterable, Mapping, Protocol
 
+from .daily_bar import DailyBar
 from .entities import JobRunRecord, MarketTick
 
 
@@ -22,6 +23,26 @@ class MarketDataSource(Protocol):
 
     def fetch(self, symbol: str) -> Iterable[MarketTick]:
         """按标的拉取行情快照。"""
+        ...
+
+
+class SymbolResolver(Protocol):
+    """把证券名称解析成标准代码与市场归属。"""
+
+    def resolve(self, name: str) -> tuple[str, str, int]:
+        """返回 (标准代码, 证券名称, 市场号)；市场号 1=沪 0=深北。"""
+        ...
+
+
+class DailyBarSource(Protocol):
+    """按标的与交易日拉取单根定稿日 K 线。"""
+
+    @property
+    def name(self) -> str:
+        ...
+
+    def fetch_daily(self, symbol: str, market: int, trade_date: date) -> DailyBar | None:
+        """取指定日期的日 K；该源未覆盖该日期时返回 None。"""
         ...
 
 

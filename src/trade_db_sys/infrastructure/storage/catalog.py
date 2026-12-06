@@ -194,6 +194,57 @@ class CatalogDB:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    # ---- 日期→股票反查索引（双维快查）----
+
+    def upsert_bar_date_index(
+        self, interval: str, trade_date: str, symbol: str, ts_us: int
+    ) -> None:
+        """登记一根 K 线的身份到日期反查表（不含 OHLCV）。"""
+        with self.transaction() as connection:
+            connection.execute(
+                """
+                INSERT INTO bar_date_index (interval, trade_date, symbol, ts_us)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(interval, trade_date, symbol) DO UPDATE SET
+                    ts_us = excluded.ts_us
+                """,
+                (interval, trade_date, symbol.strip().upper(), int(ts_us)),
+            )
+
+    def list_bar_date_index(
+        self,
+        interval: str,
+        start_ts_us: int | None = None,
+        end_ts_us: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """按 interval + 时间范围取命中的 (trade_date, symbol, ts_us) 清单。"""
+        clauses = ["interval = ?"]
+        values: list[Any] = [interval]
+        if start_ts_us is not None:
+            clauses.append("ts_us >= ?")
+            values.append(int(start_ts_us))
+        if end_ts_us is not None:
+            clauses.append("ts_us < ?")
+            values.append(int(end_ts_us))
+        where = " AND ".join(clauses)
+        with self.transaction() as connection:
+            rows = connection.execute(
+                f"SELECT interval, trade_date, symbol, ts_us FROM bar_date_index "
+                f"WHERE {where} ORDER BY ts_us, symbol",
+                values,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def symbols_by_date(self, interval: str, trade_date: str) -> list[str]:
+        """某日有 K 线的股票清单（日期反查的最简形式）。"""
+        with self.transaction() as connection:
+            rows = connection.execute(
+                "SELECT symbol FROM bar_date_index WHERE interval = ? AND trade_date = ? "
+                "ORDER BY symbol",
+                (interval, trade_date),
+            ).fetchall()
+        return [row["symbol"] for row in rows]
+
     def delete_partition(self, partition_id: int) -> None:
         with self.transaction() as connection:
             connection.execute("DELETE FROM partitions WHERE id = ?", (partition_id,))

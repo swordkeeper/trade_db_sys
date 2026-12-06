@@ -1,12 +1,14 @@
 """hot.db：近期高频写入层（SQLite WAL + upsert 覆盖）。
 
 设计要点：
-- bars 用 UPSERT：同一根 K 线（symbol+interval+ts_us）重抓时覆盖刷新，
-  这正是 K 线的真实行为——盘中 open 不变，high/low/close/volume 持续更新
-- ticks 用 INSERT OR IGNORE：逐笔事件不可变，重复抓取不产生新行
+- bars（每个 K 线级别子库一个 db）：主键 (symbol, ts_us)，重抓时覆盖刷新，
+  行里不含 interval——周期由子库决定。这正是「代码+日期唯一定位一根 K 线」。
+- ticks（全局 hot.db）：INSERT OR IGNORE，逐笔事件不可变，重复抓取不产生新行
 - executemany 批量写，单条写也能扛
 - WAL 让读者不阻塞写者
 - flush 后可按水位删除已归档数据，热库保持小体积
+
+HotStore 通过传入的 schema 决定建哪张表：BAR_HOT_SCHEMA 或 TICK_HOT_SCHEMA。
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
-from .schema import HOT_SCHEMA
+from .schema import BAR_HOT_SCHEMA, TICK_HOT_SCHEMA
 
 
 def _day_of(ts_us: int) -> str:
@@ -26,8 +28,11 @@ def _day_of(ts_us: int) -> str:
 
 
 class HotStore:
-    def __init__(self, path: Path) -> None:
+    """一个 SQLite 热库。schema 决定它装 bars 还是 ticks。"""
+
+    def __init__(self, path: Path, schema: str = BAR_HOT_SCHEMA) -> None:
         self.path = path
+        self.schema = schema
 
     def connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30)
@@ -52,7 +57,7 @@ class HotStore:
     def initialize(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as connection:
-            connection.executescript(HOT_SCHEMA)
+            connection.executescript(self.schema)
 
     # ---- 高频写入 ----
 
@@ -61,7 +66,6 @@ class HotStore:
         payload = [
             (
                 str(row["symbol"]).strip().upper(),
-                str(row.get("interval", "1d")),
                 int(row["ts_us"]),
                 float(row["open"]),
                 float(row["high"]),
@@ -81,10 +85,10 @@ class HotStore:
             connection.executemany(
                 """
                 INSERT INTO bars
-                    (symbol, interval, ts_us, open, high, low, close,
+                    (symbol, ts_us, open, high, low, close,
                      volume, amount, source, updated_us)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(symbol, interval, ts_us) DO UPDATE SET
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(symbol, ts_us) DO UPDATE SET
                     open       = excluded.open,
                     high       = excluded.high,
                     low        = excluded.low,
@@ -130,53 +134,50 @@ class HotStore:
     def read_rows(
         self,
         dataset: str,
-        symbol: str,
-        interval: str = "1d",
+        symbol: str | None = None,
         start_ts_us: int | None = None,
         end_ts_us: int | None = None,
     ) -> list[dict[str, Any]]:
+        """读取本库的行。bars 库按 symbol+ts 范围；ticks 库同理。"""
         table = self._table(dataset)
-        clauses = ["symbol = ?"]
-        values: list[Any] = [symbol.strip().upper()]
-        if table == "bars":
-            clauses.append("interval = ?")
-            values.append(interval)
+        clauses: list[str] = []
+        values: list[Any] = []
+        if symbol is not None:
+            clauses.append("symbol = ?")
+            values.append(symbol.strip().upper())
         if start_ts_us is not None:
             clauses.append("ts_us >= ?")
             values.append(int(start_ts_us))
         if end_ts_us is not None:
             clauses.append("ts_us < ?")
             values.append(int(end_ts_us))
-        where = " AND ".join(clauses)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.transaction() as connection:
             rows = connection.execute(
-                f"SELECT * FROM {table} WHERE {where} ORDER BY ts_us, symbol", values
+                f"SELECT * FROM {table} {where} ORDER BY ts_us, symbol", values
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def delete_before(
-        self, dataset: str, symbol: str, interval: str, before_ts_us: int
-    ) -> int:
+    def delete_before(self, dataset: str, symbol: str, before_ts_us: int) -> int:
         table = self._table(dataset)
-        clauses = ["symbol = ?", "ts_us < ?"]
-        values: list[Any] = [symbol.strip().upper(), int(before_ts_us)]
-        if table == "bars":
-            clauses.append("interval = ?")
-            values.append(interval)
         with self.transaction() as connection:
             cursor = connection.execute(
-                f"DELETE FROM {table} WHERE {' AND '.join(clauses)}", values
+                f"DELETE FROM {table} WHERE symbol = ? AND ts_us < ?",
+                (symbol.strip().upper(), int(before_ts_us)),
             )
             return cursor.rowcount
 
     def count(self, dataset: str | None = None) -> dict[str, int]:
-        tables = [dataset] if dataset else ["bars", "ticks"]
+        tables = [dataset] if dataset else self._tables_in_schema()
         result: dict[str, int] = {}
         with self.transaction() as connection:
             for table in tables:
                 row = connection.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()
                 result[table] = int(row["n"])
         return result
+
+    def _tables_in_schema(self) -> list[str]:
+        return ["bars"] if "CREATE TABLE IF NOT EXISTS bars" in self.schema else ["ticks"]
 
     @staticmethod
     def _table(dataset: str) -> str:

@@ -47,7 +47,8 @@ trade_db_sys/
 │  ├─ 05-进度/                  工程进度
 │  ├─ 06-协作/                  WorkBuddy 协作说明
 │  ├─ 07-使用/                  使用说明
-│  └─ 08-存储/                  长期存储设计
+│  ├─ 08-存储/                  长期存储设计
+│  └─ 09-数据源/                数据源登记与取数协议
 │
 ├─ var/                         运行时产物（不进版本库）
 │  ├─ data/                     本地 SQLite 临时库
@@ -85,5 +86,7 @@ trade_db_sys/
 | AI 协作规则 | [docs/06-协作/WorkBuddy协作说明.md](docs/06-协作/WorkBuddy协作说明.md) |
 | 命令怎么用 | [docs/07-使用/使用说明.md](docs/07-使用/使用说明.md) |
 | 长期数据怎么存 | [docs/08-存储/存储设计.md](docs/08-存储/存储设计.md) |
+| 数据源怎么取数 | [docs/09-数据源/README.md](docs/09-数据源/README.md) |
+| 日K双源取数与交叉校验 | [docs/03-开发/日K取数程序.md](docs/03-开发/日K取数程序.md) |
 
 完整索引：[docs/README.md](docs/README.md)

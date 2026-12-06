@@ -3,9 +3,11 @@
 一套规则被写入、归档、查询共用，保证三处口径一致。
 
 约定：
-- 唯一键 = (symbol, interval, ts_us)。同一根 K 线重抓时覆盖刷新。
+- K 线按 5 个级别分独立子库，子库内唯一键 = (symbol, ts_us)。周期由子库决定，
+  行里不再存 interval；同一根 K 线重抓时覆盖刷新。
 - 时间节点 ts_us = K 线周期起始时刻，epoch 微秒，按市场时区(+08:00)解释。
-- 日线/周线数据量大但单行稀疏，按年分区；分钟线按月分区，控制单文件大小。
+- 日线/周线按年分区；分钟线按月分区，控制单文件大小。
+- 成交量=手、成交额=万元。
 """
 
 from __future__ import annotations
@@ -18,30 +20,26 @@ from .schema import StoreError
 DEFAULT_INTERVAL = "1d"
 MARKET_TZ = timezone(timedelta(hours=8))
 
-# 规范周期 -> 分区粒度。日线及以上按年，分钟线按月。
+# 只开放 5 个级别子库。日线/周线按年，分钟线按月。
 INTERVALS: dict[str, str] = {
     "1m": "month",
-    "5m": "month",
     "15m": "month",
     "30m": "month",
-    "1h": "month",
     "1d": "year",
     "1w": "year",
 }
 
 _ALIASES: dict[str, str] = {
     "1min": "1m", "m1": "1m", "min1": "1m",
-    "5min": "5m", "m5": "5m", "min5": "5m",
     "15min": "15m", "m15": "15m", "min15": "15m",
     "30min": "30m", "m30": "30m", "min30": "30m",
-    "60m": "1h", "1hour": "1h", "h1": "1h", "hour": "1h",
     "d": "1d", "1day": "1d", "day": "1d", "daily": "1d",
     "w": "1w", "1week": "1w", "week": "1w", "weekly": "1w",
 }
 
+# 子库内行字段：无 interval（周期由子库目录决定）。
 BAR_FIELDS = (
     "symbol",
-    "interval",
     "ts_us",
     "open",
     "high",

@@ -114,6 +114,30 @@ def cmd_store_query(args: argparse.Namespace) -> None:
     _print_json({"count": len(rows), "rows": rows})
 
 
+def cmd_store_query_by_date(args: argparse.Namespace) -> None:
+    """按日期范围查该级别全部股票（双维快查的日期方向）。"""
+    from datetime import timedelta, timezone
+
+    store: StorageEngine = args.container.store
+    start = _parse_ts(args.start)
+    end = _parse_ts(args.end)
+    # --date 是更方便的日线入口：按市场时区 +08:00 把整天展开为半开区间。
+    if getattr(args, "date", None):
+        market_tz = timezone(timedelta(hours=8))
+        day = datetime.strptime(args.date.strip(), "%Y-%m-%d").replace(tzinfo=market_tz)
+        start = int(day.timestamp() * 1_000_000)
+        end = int((day + timedelta(days=1)).timestamp() * 1_000_000)
+    rows = store.query_by_date(
+        args.dataset,
+        interval=args.interval,
+        start_ts_us=start,
+        end_ts_us=end,
+    )
+    if args.limit > 0:
+        rows = rows[: args.limit]
+    _print_json({"count": len(rows), "rows": rows})
+
+
 def cmd_store_events(args: argparse.Namespace) -> None:
     store: StorageEngine = args.container.store
     _print_json(store.recent_events(args.limit))
@@ -146,7 +170,7 @@ def build_store_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentP
     write.add_argument("--file", required=True, help="JSON 文件路径")
     write.add_argument(
         "--interval", default="1d",
-        help="K线周期：1m/5m/15m/30m/1h/1d/1w，默认 1d 日线；ticks 忽略",
+        help="K线级别子库：1m/15m/30m/1d/1w，默认 1d 日线；ticks 忽略",
     )
     write.set_defaults(func=cmd_store_write)
 
@@ -158,14 +182,23 @@ def build_store_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentP
     flush.add_argument("--batch-size", type=int, default=100_000)
     flush.set_defaults(func=cmd_store_flush)
 
-    query = actions.add_parser("query", help="按时间范围查询（自动合并热+冷）")
+    query = actions.add_parser("query", help="按股票+时间范围查询（自动合并热+冷）")
     query.add_argument("dataset", choices=["bars", "ticks"])
     query.add_argument("symbol")
-    query.add_argument("--interval", default="1d", help="K线周期，默认 1d；ticks 忽略")
+    query.add_argument("--interval", default="1d", help="K线级别子库，默认 1d；ticks 忽略")
     query.add_argument("--start", help="起始时间（ISO 或微秒，含）")
     query.add_argument("--end", help="结束时间（ISO 或微秒，不含）")
     query.add_argument("--limit", type=int, default=100, help="0 表示不限制")
     query.set_defaults(func=cmd_store_query)
+
+    query_date = actions.add_parser("query-by-date", help="按日期范围查全部股票（双维快查）")
+    query_date.add_argument("dataset", choices=["bars"], help="目前只支持 bars")
+    query_date.add_argument("--interval", default="1d", help="K线级别子库，默认 1d")
+    query_date.add_argument("--date", help="交易日 YYYY-MM-DD，按 +08:00 展开为整天（日线常用）")
+    query_date.add_argument("--start", help="起始时间（ISO 或微秒，含）")
+    query_date.add_argument("--end", help="结束时间（ISO 或微秒，不含）")
+    query_date.add_argument("--limit", type=int, default=100, help="0 表示不限制")
+    query_date.set_defaults(func=cmd_store_query_by_date)
 
     events = actions.add_parser("events", help="查看存储操作审计")
     events.add_argument("--limit", type=int, default=20)

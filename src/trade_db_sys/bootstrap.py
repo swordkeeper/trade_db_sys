@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+from .application.daily_bar_use_case import GetDailyBarUseCase
 from .application.use_cases import GetStatusUseCase, IngestTicksUseCase, MaintainDataUseCase
 from .domain.entities import RetentionPolicy
 from .domain.ports import MarketDataSource
@@ -18,7 +19,11 @@ from .infrastructure.db.repositories import (
 )
 from .infrastructure.logging import JsonlOperationLog, configure_logging
 from .infrastructure.scheduler import IntervalScheduler
+from .infrastructure.sources.eastmoney_daily import EastmoneyDailySource
 from .infrastructure.sources.factory import build_source
+from .infrastructure.sources.http_fetcher import HttpFetcher
+from .infrastructure.sources.symbol_resolver import EastmoneySymbolResolver
+from .infrastructure.sources.tonghuashun_daily import TonghuashunDailySource
 from .infrastructure.storage import StorageEngine
 
 
@@ -34,6 +39,7 @@ class Container:
     maintain: MaintainDataUseCase
     scheduler: IntervalScheduler
     store: StorageEngine
+    daily_bar: GetDailyBarUseCase
 
 
 def build_container(base_dir: Path, config_path: Path | None = None) -> Container:
@@ -58,6 +64,16 @@ def build_container(base_dir: Path, config_path: Path | None = None) -> Containe
     store = StorageEngine(settings.data_root)
     store.initialize()
 
+    # 日 K 双源取数：取数通道直连优先、失败回退本地缓存原文
+    fetcher = HttpFetcher(cache_dir=settings.project_root / "var" / "cache" / "sources")
+    resolver = EastmoneySymbolResolver(fetcher)
+    daily_bar = GetDailyBarUseCase(
+        resolver=resolver,
+        sources=(EastmoneyDailySource(fetcher), TonghuashunDailySource(fetcher)),
+        store=store,
+        op_log=operation_log,
+    )
+
     return Container(
         settings=settings,
         logger=logger,
@@ -69,4 +85,5 @@ def build_container(base_dir: Path, config_path: Path | None = None) -> Containe
         maintain=MaintainDataUseCase(policy, ticks, jobs, operation_log, clock),
         scheduler=IntervalScheduler(settings.poll_interval_seconds, logger),
         store=store,
+        daily_bar=daily_bar,
     )

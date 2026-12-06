@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from .. import __version__
-from ..application.dto import IngestCommand
+from ..application.daily_bar_use_case import GetDailyBarUseCase
+from ..application.dto import DailyBarCommand, IngestCommand
+from ..domain.daily_bar import parse_trade_date
 from ..bootstrap import Container, build_container
 from ..infrastructure.config import CONFIG_FILES, find_project_root
 from ..infrastructure.logging import read_operations
@@ -94,6 +96,21 @@ def cmd_operations(args: argparse.Namespace) -> None:
     _print_json(read_operations(container.settings.operation_log_path, args.limit))
 
 
+def cmd_daily_bar(args: argparse.Namespace) -> None:
+    """按股票名称与交易日，双源取数 + 交叉校验 + 输出 + 入库。"""
+    container = _container(args)
+    use_case: GetDailyBarUseCase = container.daily_bar
+    result = use_case.execute(
+        DailyBarCommand(
+            name=args.name,
+            trade_date=parse_trade_date(args.date),
+            store=not args.no_store,
+            flush=args.flush,
+        )
+    )
+    _print_json(result.to_dict())
+
+
 def cmd_doctor(args: argparse.Namespace) -> None:
     """配置、目录、数据库、数据源逐项检查，任一失败退出码非 0。"""
     root = _container(args)
@@ -170,6 +187,15 @@ def build_parser() -> argparse.ArgumentParser:
     operations = subparsers.add_parser("operations", help="查看结构化操作日志")
     operations.add_argument("--limit", type=int, default=50, help="返回最近 N 条")
     operations.set_defaults(func=cmd_operations)
+
+    daily = subparsers.add_parser(
+        "daily-bar", help="按名称+交易日双源取日K，交叉校验后输出并入库"
+    )
+    daily.add_argument("name", help="股票名称，如 华胜天成")
+    daily.add_argument("date", help="交易日，YYYY-MM-DD 或 YYYYMMDD")
+    daily.add_argument("--no-store", action="store_true", help="只取数校验输出，不写入仓库")
+    daily.add_argument("--flush", action="store_true", help="入库后立即归档为 Parquet 分区")
+    daily.set_defaults(func=cmd_daily_bar)
 
     subparsers.add_parser("doctor", help="检查配置、目录、数据库、数据源").set_defaults(
         func=cmd_doctor
